@@ -1,0 +1,49 @@
+name: Build LingDong
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install packaging tools
+        run: |
+          brew install ldid dpkg xz
+
+      - name: Install Theos
+        run: |
+          export THEOS="$HOME/theos"
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+
+      - name: Install iOS 16.5 SDK
+        run: |
+          mkdir -p "$THEOS/sdks"
+          BASE="https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk"
+          if curl -fsSL -o /tmp/sdk.tar.xz "$BASE.tar.xz"; then
+            tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          else
+            curl -fsSL -o /tmp/sdk.tar.gz "$BASE.tar.gz"
+            tar -xf /tmp/sdk.tar.gz -C "$THEOS/sdks"
+          fi
+          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+          ls "$THEOS/sdks"
+
+      - name: Build rootless .deb
+        run: |
+          make clean || true
+          make package FINALPACKAGE=1
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: lingdong-island-deb
+          path: packages/*.deb
+          if-no-files-found: error
